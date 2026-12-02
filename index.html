@@ -1,0 +1,145 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A crowd-safety survival game inspired by real crowd disasters. Find the safest way home."><meta name="theme-color" content="#0b0d12"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><title>Crowd Survival: The Way Home</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0d12;--fg:#e8ecf3;--mut:#8a93a6;--acc:#ff5a4f;--ok:#3ddc97;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,"Noto Sans TC","PingFang TC",sans-serif;overflow:hidden;touch-action:none;user-select:none}
+#wrap{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
+canvas{display:block;background:#12161d;touch-action:none}
+#hud{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);width:min(340px,92vw);pointer-events:none;font-size:12px;color:var(--mut)}
+#bar{height:8px;background:#1c2230;border-radius:4px;overflow:hidden;margin-top:4px}
+#fill{height:100%;width:0;background:var(--ok);transition:background .2s}
+#ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,6,10,.9);padding:20px;text-align:center;overflow:auto;touch-action:pan-y}
+#ov.h{display:none}
+.card{max-width:340px;line-height:1.75;font-size:15px}
+.card h2{margin:0 0 10px;font-size:22px}.card p{margin:0 0 12px;color:#cfd6e4}
+.tip{font-size:13px;color:var(--mut)}
+.kb{background:#161b26;border-radius:10px;padding:10px 12px;font-size:13px;text-align:left;line-height:1.7;margin:0 0 12px;color:#cfd6e4}
+button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px 28px;font-size:16px;margin-top:6px}
+.fade{animation:f 1.2s}@keyframes f{from{opacity:0}to{opacity:1}}
+#skip{position:absolute;right:14px;top:calc(env(safe-area-inset-top,0px) + 10px);font-size:13px;color:var(--mut);padding:8px;display:none;z-index:5}
+.sr{display:flex;justify-content:space-between;font-size:14px;padding:2px 0;text-align:left}.sr b{color:#3ddc97}.sr b.n{color:#ff5a4f}.big{font-size:34px;font-weight:bold;color:#ffe9a8;margin:4px 0}
+</style></head><body>
+<div id="wrap"><canvas id="c"></canvas>
+<div id="hud"><div id="ht"></div><div id="bar"><div id="fill"></div></div></div>
+<div id="skip" onclick="card()">Skip ›</div>
+<div id="ov" class="h"><div class="card" id="cd"></div></div></div>
+<script>
+const W=360,H=640,cv=document.getElementById('c'),ctx=cv.getContext('2d'),ov=document.getElementById('ov'),cd=document.getElementById('cd'),fill=document.getElementById('fill'),ht=document.getElementById('ht'),skip=document.getElementById('skip');
+const dk=document.createElement('canvas');dk.width=W;dk.height=H;const dc=dk.getContext('2d');
+let K=1;function fit(){const s=Math.min(innerWidth/W,innerHeight/H),d=devicePixelRatio||1;cv.style.width=W*s+'px';cv.style.height=H*s+'px';cv.width=W*s*d;cv.height=H*s*d;K=s*d}
+function mk(y,g){let x=0,r=[];g.forEach(a=>{if(a[0]>x)r.push([x,y,a[0]-x,22]);x=a[1]});if(x<W)r.push([x,y,W-x,22]);return r}
+const CH=['So crowded!','Stop pushing!','Why aren’t we moving?','Excuse me, excuse me!','Watch the kid!','My bag is stuck!','Why did we stop?','Don’t squeeze!'];
+const LV=[
+{n:'Level 1 · Train Station',ex:'▲ Platform Exit',d:'You’re Mia, working in Taipei. It’s the day before Lunar New Year’s Eve, and you just want to catch the last high-speed train home for the reunion dinner.',tip:'Red glow means dangerous crowd density. Every gate has a gap with fewer people — find it. Careful: rushing gets you knocked down.',dark:0,sg:7,vis:0,amp:3.5,
+ bars:[[470,[[60,100],[250,290]]],[350,[[30,70],[150,195],[300,340]]],[215,[[100,140],[220,260]]],[105,[[40,90],[150,210],[270,320]]]],
+ cl:[[80,508,22,26,10],[270,508,8,24,10],[180,590,12,60,10],[50,395,18,22,10],[172,395,6,22,10],[320,395,12,22,10],[120,262,24,26,10],[240,262,7,24,10],[65,150,5,20,10],[180,150,24,28,10],[295,150,12,22,10]],
+ chat:CH.concat(['I’ll miss my train!','Is my ticket still good?']),
+ mono:[[1,'Finally off work. Last train, please…'],[6,'Oh my god, the gates are packed.'],[12,'How do I get through? Find a gap.']],
+ facts:['Gates, stairs and escalator entrances are the easiest “bottlenecks” to clog. If the crowd ahead suddenly slows, be alert.','At roughly 5+ people per square meter, you get carried along and can barely control your direction.','A route with a wider exit and a lighter flow is often safer than the shortest one.','Faster is slower: running or pushing in a crowd makes you trip. When one person falls, the people behind fall like dominoes.'],
+ fail:'You were trapped in the dense crowd and could not move.',tf:'The high-speed train has left the platform.'},
+{n:'Level 2 · Concert Exit',ex:'▲ Metro Station',d:'You and your friend just left a concert, but the crowd swept you apart. Your signal is bad, so you must reach the metro station across the plaza alone.',tip:'The crowd sways and the gaps move. Time your crossing for when it thins out. Surges hit every now and then.',dark:0,sg:5,vis:0,amp:2,
+ bars:[[500,[[30,70],[160,200],[290,330]]],[385,[[90,125],[230,265]]],[270,[[20,55],[150,185],[300,335]]],[150,[[70,105],[255,290]]]],
+ cl:[[50,545,22,24,28],[180,545,30,30,34],[310,545,16,22,28],[107,430,26,26,32],[248,430,12,22,32],[37,315,14,20,24],[167,315,28,28,30],[318,315,20,22,24],[87,195,24,24,28],[272,195,14,22,28],[180,600,16,60,22],[180,70,10,60,26]],
+ chat:CH.concat(['Encore! Encore!','Where’s my friend?','Will the metro still run?','Stop pushing back there!']),
+ mono:[[1,'Great show… but leaving is terrifying.'],[6,'So many people. It keeps swaying.'],[12,'How do I get through? Let them pass.']],
+ facts:['Most crowd-disaster deaths come from “compressive asphyxia,” not from being trampled.','When pushed, raise your arms in front of your chest and turn slightly sideways to keep room to breathe, and move diagonally with the flow.','Avoid being pressed against walls, railings or anything that can’t give way. Leaving at staggered times is the most effective way to spread a crowd.','During a surge, don’t push against the flow. Move diagonally with it and keep your footing steady — it’s easier and safer than racing.'],
+ fail:'You got caught in the swaying crowd.',tf:'The last metro has departed.'},
+{n:'Level 3 · New Year’s Eve',ex:'▲ Safe Exit',d:'The New Year’s fireworks are over. Street lights are sparse and everything is dark. You’ve lost your friend, and your phone is at 12%.',tip:'You can only see nearby and under the lamps. The denser the dim crowd shapes and noise ahead, the more packed it is.',dark:1,sg:4.5,vis:70,amp:2.6,
+ bars:[[500,[[50,90],[200,240],[310,350]]],[400,[[20,60],[150,190],[270,310]]],[300,[[100,140],[240,280]]],[200,[[30,70],[170,210],[300,340]]],[100,[[130,170],[230,270]]]],
+ cl:[[70,540,22,24,18],[220,540,8,22,18],[330,540,20,22,12],[40,440,18,22,16],[170,440,6,22,16],[290,440,22,24,16],[120,340,24,26,20],[260,340,9,22,20],[50,240,8,22,16],[190,240,26,28,18],[320,240,16,22,16],[150,140,26,26,18],[250,140,7,22,18],[180,600,12,60,15]],
+ lamps:[[180,610],[215,520],[170,420],[260,320],[190,220],[210,120],[180,45]],
+ chat:CH.concat(['Can’t see anything!','Did someone fall?','Where are the lights?','Is the countdown over?']),
+ mono:[[1,'So dark… phone at 12%.'],[6,'People shouting ahead. Sounds packed.'],[12,'Stay near the lamps. Avoid loud areas.']],
+ facts:['In poor night visibility, a sudden rise in noise or a crowd ahead that suddenly stops are warning signs of rising density.','When you arrive, locate at least two exits. Don’t rely only on the way you came in.','If someone falls, don’t force your way against the flow. Protect yourself first and call staff or emergency services for help.','Never run in the dark. You can’t see the ground, and one trip can trigger a chain of falls.'],
+ fail:'You stumbled into the core of the crowd in the dark.',tf:'The countdown is over and you’re still stuck in the dark crowd.'}];
+let tm,st=0,lv=0,mode='intro',walls=[],ag=[],P={x:180,y:615},pr=0,t=0,exitR=[110,0,250,38],keys={},ptr=null,lamps=[],fl={},bubs=[],mo={life:0,t:''},sg=0,surge=0,bt=0,pool=CH,tot=0,rs=[0,0,0],fa=0,pk=0,tl=30,tk=0,fx={t:'',life:0},ac=null,URG=['Hurry up!','We’re gonna be late!','Make way!','Move it!'],warn=0,sdir=[1,0],sdur=2.5,rushA=0,stum=0,nst=0,vm=0,stl='';
+const TL=[[.5,2.6,'October 29, 2022\nNight'],[3.4,2.6,'Itaewon, Seoul'],[6.2,2.8,'A downhill alley\nabout 3 meters wide'],[9.2,2.8,'Crowds keep pouring in…'],[12.2,2.8,'The people ahead stop.\nThose behind keep coming.'],[15.2,2.8,'No one did anything wrong.\nThere was nowhere to go.'],[18.2,2.8,'Above 5 people per m²\nthe crush turns deadly'],[21.2,2.6,'Now, you’re in the crowd'],[24,3,'#Crowd Survival\nThe Way Home\n~In memory of all lives lost in crowd disasters']];
+const sd=[];for(let i=0;i<220;i++)sd.push({x:105+Math.random()*150,y:210+Math.random()*350,p:Math.random()*6,o:i/220});
+function show(h){cd.innerHTML=h;ov.classList.remove('h')}
+function hide(){ov.classList.add('h')}
+function intro(){rs=[0,0,0];tot=0;fa=0;mode='story';st=0;hide();skip.style.display='block'}
+function kb(L,all){const f=all?L.facts:[L.facts[Math.random()*L.facts.length|0]];return '<div class="kb"><b>📘 Safety Facts</b><br>'+f.map(x=>'• '+x).join('<br>')+'</div>'}
+function card(){clearInterval(tm);skip.style.display='none';mode='card';let c=7;tm=setInterval(()=>{c--;const e=document.getElementById('cn');if(e)e.textContent=c;if(c<=0)start()},1000);const L=LV[lv];show('<div class="fade"><h2>'+L.n+'</h2><p>'+L.d+'</p><p class="tip">Drag to move — the farther you drag, the faster you go (keyboard: arrows / WASD, hold Shift to run). Reach the exit at the top.<br>⏱ 30 seconds! Faster is slower: sprinting in a crowd gets you knocked down.<br>'+L.tip+'</p><button onclick="start()">Go (<span id="cn">7</span>)</button></div>')}
+function say(s){mo={t:s,life:3.8}}
+function start(){clearInterval(tm);skip.style.display='none';ptr=null;const L=LV[lv];walls=[];L.bars.forEach(b=>walls.push(...mk(b[0],b[1])));lamps=L.lamps||[];pool=L.chat;fl={};bubs=[];sg=0;surge=0;warn=0;bt=0;rushA=0;stum=0;nst=0;vm=0;stl='';mo={life:0,t:''};ag=[];
+ L.cl.forEach((c,ci)=>{for(let i=0;i<c[2];i++){const a=Math.random()*6.28,r=Math.sqrt(Math.random())*c[3];ag.push({x:c[0]+Math.cos(a)*r,y:c[1]+Math.sin(a)*r,vx:0,vy:0,hx:c[0],hy:c[1],am:c[4],ph:Math.random()*6,cp:ci*1.7,cw:.45+(ci%3)*.2})}});
+ P={x:180,y:615};pr=0;pk=0;t=0;tl=30;tk=0;fx={t:'',life:0};au();hide();mode='play';ht.textContent=L.n+'  Pressure'}
+function wall(o,r){for(const w of walls){const cx=Math.max(w[0],Math.min(o.x,w[0]+w[2])),cy=Math.max(w[1],Math.min(o.y,w[1]+w[3]));let dx=o.x-cx,dy=o.y-cy,d=Math.hypot(dx,dy);if(d<r){if(d<1e-4){dx=0;dy=-1;d=1}o.x=cx+dx/d*r;o.y=cy+dy/d*r}}o.x=Math.max(r,Math.min(W-r,o.x));o.y=Math.max(r,Math.min(H-r,o.y))}
+function inp(){let x=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),y=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0);if(ptr){x=(ptr.x-ptr.ox)/40;y=(ptr.y-ptr.oy)/40}const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}if(!ptr&&!keys.Shift){x*=.55;y*=.55}return[x,y]}
+addEventListener('keydown',e=>keys[e.key]=1);addEventListener('keyup',e=>keys[e.key]=0);
+function wp(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+const wr=document.getElementById('wrap');
+wr.addEventListener('touchstart',e=>{au();if(mode!=='play')return;e.preventDefault();const[x,y]=wp(e.touches[0]);ptr={ox:x,oy:y,x,y}},{passive:false});
+wr.addEventListener('touchmove',e=>{if(mode==='play')e.preventDefault();if(ptr){const[x,y]=wp(e.touches[0]);ptr.x=x;ptr.y=y}},{passive:false});
+wr.addEventListener('touchend',()=>ptr=null);wr.addEventListener('touchcancel',()=>ptr=null);
+wr.addEventListener('mousedown',e=>{au();if(mode!=='play')return;const[x,y]=wp(e);ptr={ox:x,oy:y,x,y}});
+addEventListener('mousemove',e=>{if(ptr){const[x,y]=wp(e);ptr.x=x;ptr.y=y}});addEventListener('mouseup',()=>ptr=null);
+function au(){try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}}
+function bp(f,d,v){try{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=v||.04;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+const PASS=['One gate down, more ahead…','Keep going, but don’t rush.','Blocked again. Find another gap.','I can see the exit!'];
+function upd(dt){t+=dt;tl-=dt;const L=LV[lv];let p=0;const nz=30+Math.max(0,(20-tl)/20)*45;
+ sg+=dt;if(!warn&&surge<=0&&sg>L.sg-1.3){warn=1;sdir=[[-1,0],[1,0],[0,-1],[0,1]][Math.random()*4|0];say('⚠ The crowd is about to move…')}
+ if(warn&&sg>L.sg){warn=0;sg=0;surge=sdur;say(['They’re pushing from behind!','The crowd is carrying me!'][Math.random()*2|0])}
+ if(surge>0)surge-=dt;const se=surge>0?Math.sin(Math.PI*Math.max(0,1-surge/sdur)):0;
+ L.mono.forEach((m,i)=>{if(t>=m[0]&&!fl['m'+i]){fl['m'+i]=1;say(m[1])}});
+ if(tl<10){tk-=dt;if(tk<=0){tk=tl<3?.25:tl<6?.5:1;bp(tl<3?1300:tl<6?1000:800,.07,.05)}}
+ [[20,'20 seconds left…'],[10,'No time! But rushing makes me fall…'],[5,'Faster, faster!']].forEach(q=>{if(tl<q[0]&&!fl['t'+q[0]]){fl['t'+q[0]]=1;say(q[1]);if(q[0]<=10){fx={t:'Only '+q[0]+'s left!',life:1.3};navigator.vibrate&&navigator.vibrate(80)}}});fx.life-=dt;
+ bt+=dt;if(bt>(tl<12?.9:1.6)){bt=0;const nr=ag.filter(a=>{const d=Math.hypot(a.x-P.x,a.y-P.y);return d>18&&d<130});if(nr.length)bubs.push({a:nr[Math.random()*nr.length|0],txt:(a=>a[Math.random()*a.length|0])(tl<12&&Math.random()<.45?URG:pool),life:2.2})}
+ bubs.forEach(b=>b.life-=dt);bubs=bubs.filter(b=>b.life>0);mo.life-=dt;
+ for(const a of ag){const tx=a.hx+Math.sin(t*a.cw+a.cp)*a.am*L.amp+Math.sin(t*.9+a.ph)*4+sdir[0]*se*45,ty=a.hy+Math.cos(t*.5+a.cp)*a.am*.5+sdir[1]*se*45;a.vx+=((tx-a.x)*1.6-a.vx*1.3+(Math.random()-.5)*nz)*dt;a.vy+=((ty-a.y)*1.6-a.vy*1.3+(Math.random()-.5)*nz)*dt;
+  for(const b of ag){if(a===b)continue;const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy);if(d<10&&d>.01){a.vx+=dx/d*40*dt;a.vy+=dy/d*40*dt}}
+  const dx=a.x-P.x,dy=a.y-P.y,d=Math.hypot(dx,dy);if(d<28){p+=1-d/28;if(d<11&&d>.01){a.vx+=dx/d*60*dt;a.vy+=dy/d*60*dt}}
+  a.x+=a.vx*dt;a.y+=a.vy*dt;wall(a,5)}
+ const[ix,iy]=inp(),m=Math.hypot(ix,iy);vm=m;const rush=m>.75&&p>.5&&stum<=0;
+ if(rush){rushA+=dt*(.6+.9*p);for(const a of ag){const dx=a.x-P.x,dy=a.y-P.y,d=Math.hypot(dx,dy);if(d<26&&d>.01){a.vx+=dx/d*35*dt;a.vy+=dy/d*35*dt}}}else rushA=Math.max(0,rushA-1.5*dt);
+ if(rushA>1){rushA=0;stum=3;nst++;pr+=18;navigator.vibrate&&navigator.vibrate(120);say(fl.s?'Down again…':'Ah! Knocked over… faster is slower!');fl.s=1;for(const a of ag){const dx=a.x-P.x,dy=a.y-P.y,d=Math.hypot(dx,dy);if(d<45&&d>.01){a.vx+=dx/d*90;a.vy+=dy/d*90}}}
+ if(stum>0)stum-=dt;
+ const s=84*(1-Math.min(p/(m<.6?10:6),m<.6?.4:.6))*(stum>0?.1:1);P.x+=ix*s*dt;P.y+=iy*s*dt;if(surge>0){const f=se*(18+40*Math.min(1,p/2.5));P.x+=sdir[0]*f*dt;P.y+=sdir[1]*f*dt}wall(P,7);
+ pr+=p>2.1?(p-2.1)*15*(surge>0?1.4:1)*(stum>0?1.5:1)*(m<.55?.75:1)*dt:-16*dt;if(rush)pr+=(2+3*p)*dt;pr=Math.max(0,Math.min(100,pr));pk=Math.max(pk,pr);
+ const stt=stum>0?'Stumbled!':rush?'Rushing':'Steady';if(stt!==stl){stl=stt;ht.textContent=L.n+'  Pressure  '+(stt==='Steady'?'':'⚠ '+stt)}
+ fill.style.width=pr+'%';fill.style.background=pr>70?'#ff3b30':pr>40?'#ffb020':'#3ddc97';
+ if(p>3&&!fl.c){fl.c=1;say('Oh my god, so crowded…')}if(pr>60&&!fl.a){fl.a=1;say('I can’t breathe! I have to get out!')}
+ L.bars.forEach((b,i)=>{if(P.y<b[0]&&!fl['b'+i]){fl['b'+i]=1;say(PASS[Math.min(i,2)==i&&i<L.bars.length-1?Math.min(i,2):3])}});
+ if(tl<=0){mode='over';fa++;navigator.vibrate&&navigator.vibrate(300);show('<h2>Time’s Up</h2><p>'+L.tf+'</p><p class="tip">Time pressure makes people want to rush, but rushing only gets you knocked down. If you miss it, take the next one. Safety always beats speed.</p>'+kb(L,0)+'<button onclick="start()">Try Again</button>');return}
+ if(pr>=100){mode='over';fa++;navigator.vibrate&&navigator.vibrate(200);show('<h2>Crushed by the Crowd</h2><p>'+L.fail+'</p>'+kb(L,0)+'<button onclick="start()">Try Again</button>');return}
+ if(P.y<30&&P.x>exitR[0]&&P.x<exitR[2]){mode='win';win();return}
+}
+function lbAdd(k,v){let d={};try{d=JSON.parse(localStorage.getItem('csg1')||'{}')}catch(e){}const a=d[k]||[],id=Date.now();a.push({s:v,id,d:new Date().toLocaleDateString('en-US',{month:'short',day:'numeric'})});a.sort((x,y)=>y.s-x.s);d[k]=a.slice(0,5);try{localStorage.setItem('csg1',JSON.stringify(d))}catch(e){}return{list:d[k],id,s:v}}
+function lbH(r,ti){return '<div class="kb"><b>🏆 '+ti+'</b><br>'+r.list.map((e,i)=>'<span style="'+(e.id===r.id?'color:#ffe9a8;font-weight:bold':'')+'">'+(i+1)+'. '+e.s+' pts  <small>'+e.d+'</small>'+(e.id===r.id?' ◀ this run':'')+'</span>').join('<br>')+(r.list.some(e=>e.id===r.id)?'':'<br><span class="tip">This run: '+r.s+' pts (not in the top 5)</span>')+'</div>'}
+function sr(l,v){return '<div class="sr"><span>'+l+'</span><b'+(v<0?' class="n"':'')+'>'+(v>=0?'+':'')+v+'</b></div>'}
+function win(){const L=LV[lv],m=[1,1.2,1.5][lv],rem=Math.max(0,tl),a=[['Cleared',1000],['Time left '+rem.toFixed(1)+'s',Math.round(rem*40)],['Composure (peak pressure '+pk.toFixed(0)+'%)',Math.round((100-pk)*5)],[nst?'Stumbles ×'+nst:'No stumbles',nst?-150*nst:300]];if(fa)a.push(['Retries ×'+fa,-200*fa]);
+ const sub=a.reduce((x,r)=>x+r[1],0),v=Math.max(0,Math.round(sub*m));rs[lv]=v;tot=rs[0]+rs[1]+rs[2];const r=lbAdd('r'+lv,v);
+ let h='<h2>'+L.n+'<br><small>Results</small></h2><div class="kb">'+a.map(r=>sr(r[0],r[1])).join('')+'<div class="sr"><span>Difficulty bonus</span><b>×'+m+'</b></div></div><div class="tip">Round score</div><div class="big">'+v+'</div>'+lbH(r,'Level '+(lv+1)+' leaderboard (top 5 on this device)');
+ if(lv<2)h+='<p class="tip">Total so far: '+tot+' pts. '+(nst?'Faster was slower.':'Steady is the fastest way.')+'</p>'+kb(L,1)+'<button onclick="lv++;fa=0;card()">Next level</button>';
+ else{const g=lbAdd('t',tot),gr=tot>=7500?['S','Calm and composed — the steadiest person in the crowd.']:tot>=5500?['A','Sharp judgment and a steady pace.']:tot>=3500?['B','You made it home. Stay a bit calmer next time.']:['C','Getting home safe matters more than the score. Try again!'];
+  h+='<div class="kb"><b>Total score</b>'+rs.map((x,i)=>sr('Level '+(i+1),x)).join('')+'</div><div class="big">'+tot+'  '+gr[0]+'</div><p class="tip">'+gr[1]+'</p>'+lbH(g,'Total score leaderboard (top 5 on this device)')+kb(L,1)+'<p class="tip">In real life: leave early or at staggered times, and avoid narrow lanes and single exits.</p><button onclick="intro()">Play Again</button>'}
+ show(h)}
+function drawStory(){ctx.setTransform(K,0,0,K,0,0);const pg=Math.min(1,st/20);ctx.fillStyle='#07080c';ctx.fillRect(0,0,W,H);ctx.fillStyle='#1b2029';ctx.fillRect(0,200,98,380);ctx.fillRect(262,200,98,380);
+ const n=Math.floor(sd.length*Math.min(1,Math.max(0,(st-2)/18))),sh=pg*2.5;
+ for(let i=0;i<n;i++){const d=sd[i];ctx.fillStyle='rgba(205,212,226,'+(.5+.4*d.o)+')';ctx.beginPath();ctx.arc(d.x+Math.sin(st*3+d.p)*sh,d.y+Math.cos(st*2.3+d.p)*sh,4.4,0,6.3);ctx.fill()}
+ ctx.textAlign='center';ctx.font='13px sans-serif';ctx.fillStyle='#8a93a6';ctx.fillText('Estimated crowd density',180,598);ctx.font='bold 26px sans-serif';ctx.fillStyle=pg>.55?'#ff5a4f':'#e8ecf3';ctx.fillText((1+pg*6).toFixed(1)+' people/m²',180,630);
+ const g=ctx.createRadialGradient(180,320,120,180,320,440);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,'rgba(255,0,0,'+(pg*.5*(.7+.3*Math.sin(st*(3+pg*5))))+')');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ for(const e of TL){const a=Math.min(1,(st-e[0])/.7,(e[0]+e[1]-st)/.7);if(a<=0)continue;const big=e[2][0]==='#',ls=(big?e[2].slice(1):e[2]).split('\n');ctx.globalAlpha=a;ctx.shadowColor='#000';ctx.shadowBlur=8;ls.forEach((l,i)=>{const sm=l[0]==='~';ctx.font=(big&&!sm?'bold 38px':sm?'12px':'bold 21px')+' sans-serif';ctx.fillStyle=sm?'#8a93a6':big&&i===1?'#ff5a4f':'#fff';ctx.fillText(sm?l.slice(1):l,180,(big?92:100)+i*(big?46:34))});ctx.globalAlpha=1;ctx.shadowBlur=0}}
+function bub(x,y,s,al){ctx.globalAlpha=al;ctx.font='11px sans-serif';ctx.textAlign='center';const w=ctx.measureText(s).width+12;ctx.fillStyle='#fff';ctx.fillRect(x-w/2,y-24,w,17);ctx.fillRect(x-2,y-8,4,4);ctx.fillStyle='#111';ctx.fillText(s,x,y-12);ctx.globalAlpha=1}
+function draw(){ctx.setTransform(K,0,0,K,0,0);const L=LV[lv];{const sh=(surge>0?3:0)+(tl<10&&mode==='play'?(10-tl)*.35:0);if(sh)ctx.translate((Math.random()-.5)*sh,(Math.random()-.5)*sh)}ctx.fillStyle=L.dark?'#0d1018':'#12161d';ctx.fillRect(-4,-4,W+8,H+8);
+ ctx.fillStyle='#2a3140';walls.forEach(w=>ctx.fillRect(...w));
+ ctx.fillStyle='rgba(61,220,151,.25)';ctx.fillRect(exitR[0],0,exitR[2]-exitR[0],38);ctx.fillStyle='#3ddc97';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.fillText(L.ex,180,24);
+ if(mode==='play'||mode==='over'||mode==='win'){ctx.fillStyle='rgba(255,60,50,.07)';for(const a of ag){ctx.beginPath();ctx.arc(a.x,a.y,17,0,6.3);ctx.fill()}
+  ctx.fillStyle='#c9d1e0';for(const a of ag){ctx.beginPath();ctx.arc(a.x,a.y,4.6,0,6.3);ctx.fill()}
+  ctx.fillStyle=stum>0?'#ff5a4f':'#3ddc97';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(P.x,P.y,7,0,6.3);ctx.fill();ctx.stroke();
+  if(L.dark){dc.globalCompositeOperation='source-over';dc.clearRect(0,0,W,H);dc.fillStyle='rgba(2,3,10,.96)';dc.fillRect(0,0,W,H);dc.globalCompositeOperation='destination-out';
+   [[P.x,P.y,L.vis],...lamps.map(l=>[l[0],l[1],62])].forEach(l=>{const g=dc.createRadialGradient(l[0],l[1],4,l[0],l[1],l[2]);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');dc.fillStyle=g;dc.fillRect(l[0]-l[2],l[1]-l[2],l[2]*2,l[2]*2)});ctx.drawImage(dk,0,0)}
+  if(mode==='play'&&t<7){ctx.textAlign='center';ctx.font='bold 15px sans-serif';ctx.fillStyle='rgba(255,255,255,'+Math.min(1,7-t)*.8+')';ctx.fillText('Drag to move. Reach the exit at the top.',180,560)}
+  if(ptr&&mode==='play'){ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(ptr.ox,ptr.oy,28,0,6.3);ctx.stroke();ctx.fillStyle='rgba(255,255,255,.3)';const d=Math.hypot(ptr.x-ptr.ox,ptr.y-ptr.oy),k=d>28?28/d:1;ctx.beginPath();ctx.arc(ptr.ox+(ptr.x-ptr.ox)*k,ptr.oy+(ptr.y-ptr.oy)*k,10,0,6.3);ctx.fill()}
+  if(pr>30){const g=ctx.createRadialGradient(180,320,180,180,320,420);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,'rgba(255,0,0,'+(pr/100*(.45+.15*Math.sin(t*9)))+')');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+  if(mode==='play'){const urg=Math.max(0,(30-tl)/30);if(tl<15){const g2=ctx.createRadialGradient(180,320,150,180,320,430);g2.addColorStop(0,'rgba(255,0,0,0)');g2.addColorStop(1,'rgba(255,0,0,'+((15-tl)/15*.55*(.55+.45*Math.abs(Math.sin(t*(2+(15-tl)*.6)))))+')');ctx.fillStyle=g2;ctx.fillRect(0,0,W,H)}
+  ctx.save();ctx.translate(180,70);const sc=1+(tl<10?.12*Math.abs(Math.sin(t*(4+(10-tl)))):0);ctx.scale(sc,sc);ctx.textAlign='center';ctx.font='bold '+(26+urg*20|0)+'px sans-serif';ctx.fillStyle=tl<10?'#ff3b30':tl<20?'#ffb020':'#e8ecf3';ctx.shadowColor='#000';ctx.shadowBlur=6;ctx.fillText(Math.max(0,tl).toFixed(tl<10?1:0)+' s',0,0);ctx.restore();ctx.shadowBlur=0;
+  if(fx.life>0){ctx.globalAlpha=Math.min(1,fx.life);ctx.font='bold 44px sans-serif';ctx.fillStyle='#ff3b30';ctx.textAlign='center';ctx.fillText(fx.t,180,330);ctx.globalAlpha=1}}
+  for(const b of bubs)bub(b.a.x,b.a.y,b.txt,Math.min(1,b.life/.5));
+  if(warn||surge>0){const ar=['←','→','↑','↓'][[[-1,0],[1,0],[0,-1],[0,1]].findIndex(d=>d[0]===sdir[0]&&d[1]===sdir[1])];ctx.textAlign='center';ctx.font='bold 16px sans-serif';ctx.fillStyle=surge>0?'#ff5a4f':'#ffb020';ctx.fillText((surge>0?'⚠ SURGE ':'⚠ Heads up ')+ar,180,146)}
+  if(mo.life>0&&mode==='play'){ctx.font='14px sans-serif';ctx.textAlign='center';const w=Math.min(330,ctx.measureText(mo.t).width+24);ctx.globalAlpha=Math.min(1,mo.life/.5);ctx.fillStyle='rgba(8,10,16,.82)';ctx.fillRect(180-w/2,88,w,30);ctx.fillStyle='#ffe9a8';ctx.fillText('💭 '+mo.t,180,108);ctx.globalAlpha=1}}}
+let last=0,fs=0;function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;try{const s=Math.min(innerWidth/W,innerHeight/H);if(s!==fs){fs=s;fit()}if(mode==='story'){st+=dt;if(st>27)card();else drawStory()}else{if(mode==='play')upd(dt);draw()}}catch(e){console.error(e)}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);intro();
+if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script></body></html>
