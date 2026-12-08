@@ -47,7 +47,8 @@ module.exports = async (req, res) => {
         return res.json({ rows: await top('t', 100, '') }); // includes ids: use ?a=del&pid=...&k=...
       }
       if (!MAX[q.b]) return res.status(400).json({ error: 'bad board' });
-      const rows = (await top(q.b, 10, String(q.pid || ''))).map(({ n, s, you }) => ({ n, s, you }));
+      const n = Math.min(Math.max(parseInt(q.n, 10) || 10, 1), 100);
+      const rows = (await top(q.b, n, String(q.pid || ''))).map(({ n, s, you }) => ({ n, s, you }));
       return res.json({ rows });
     }
     if (req.method === 'POST') {
